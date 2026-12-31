@@ -41,6 +41,16 @@ summary{cursor:pointer;font-weight:700}
 #picked{font-weight:700}
 #card button{flex-wrap:wrap}
 #card button small{flex-basis:100%;font-weight:400}
+#go{margin:8px 0;background:var(--acc);color:var(--on);font-weight:700}
+main.menu>:not(#food),main:not(.menu)>#food{display:none}
+.months{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.months button{padding:0 0 8px;overflow:hidden;text-align:center;font-size:.85rem;overflow-wrap:anywhere}
+.months b{display:block;background:var(--acc);color:var(--on);padding:4px;margin-bottom:8px}
+.months button[aria-pressed="true"]{outline:3px solid var(--acc)}
+.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center}
+.days div{background:var(--card);border:1px solid var(--line);border-radius:4px;min-height:44px;padding:2px}
+.days .spent{border-color:var(--acc);font-weight:700}
+.days small{display:block;font-size:.65rem;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -50,12 +60,15 @@ summary{cursor:pointer;font-weight:700}
 <input type="month" id="month" aria-label="Month to show">
 <form id="f">
 <input id="amt" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="Amount" aria-label="Amount" required>
-<select id="cat" aria-label="Category"><option>Food</option><option>Transport</option><option>Home</option><option>Bills</option><option>Shopping</option><option>Health</option><option>Fun</option><option>Other</option></select>
+<select id="cat" aria-label="Category"><option value="Food">🍔 Food</option><option value="Transport">🚌 Transport</option><option value="Home">🏠 Home</option><option value="Bills">🧾 Bills</option><option value="Shopping">🛍️ Shopping</option><option value="Health">💊 Health</option><option value="Fun">🎉 Fun</option><option value="Other">📦 Other</option></select>
 <input id="note" class="wide" placeholder="Note (optional)" aria-label="Note" maxlength="80">
 <input id="date" class="wide" type="date" aria-label="Date" required>
 <button id="add" class="wide" disabled>Add expense</button>
 </form>
 <p id="status" role="status">Loading your expenses…</p>
+<button type="button" id="go" onclick="location.hash='menu'">Open food menu</button>
+<div id="food">
+<button type="button" onclick="location.hash=''">Back to expenses</button>
 <h2>Grocery list suggestion</h2>
 <label for="ppl">How many people?</label>
 <select id="ppl"><option value="2">1 to 2 people</option><option value="4">3 to 4 people</option><option value="6">5 to 6 people</option><option value="10">8 to 10 people</option></select>
@@ -71,6 +84,7 @@ summary{cursor:pointer;font-weight:700}
 <h2>Cooking help</h2>
 <div id="chat" aria-live="polite"></div>
 <form id="ask"><input id="q" class="wide" placeholder="Example: too salty, burnt, tough meat" aria-label="What went wrong?" required><button class="wide">Get a fix</button></form>
+</div>
 <h2 id="yh">Year breakdown</h2>
 <div id="year"></div>
 <h2>By category</h2><div id="cats"></div>
@@ -90,11 +104,21 @@ function yearly(){
   const open=[...$("year").querySelectorAll("details[open]")].map(e=>e.dataset.m);
   const block=(key,name,rows)=>{const d=el("details"),s=el("summary",name+": "+money(sum(rows))),by={};d.dataset.m=key;d.open=open.includes(key);d.append(s);
     rows.forEach(x=>by[x.cat]=(by[x.cat]||0)+x.amt);
-    Object.entries(by).sort((a,b)=>b[1]-a[1]).forEach(([c,v])=>{const r=el("div",null,"row");r.append(el("span",c),el("span",money(v)));d.append(r)});
+    Object.entries(by).sort((a,b)=>b[1]-a[1]).forEach(([c,v])=>{const r=el("div",null,"row");r.append(el("span",tag(c)),el("span",money(v)));d.append(r)});
     if(!rows.length)d.append(el("small","No expenses."));return d};
   const names=["January","February","March","April","May","June","July","August","September","October","November","December"];
-  $("year").replaceChildren(...names.map((n,i)=>{const k=y+"-"+String(i+1).padStart(2,"0");return block(k,n,all.filter(x=>x.date.startsWith(k)))}),block(y,"Whole year by category",all));
+  const sel=$("month").value||today.slice(0,7),grid=el("div",null,"months");
+  names.forEach((n,i)=>{const k=y+"-"+String(i+1).padStart(2,"0"),b=el("button");b.type="button";b.setAttribute("aria-pressed",k===sel);
+    b.append(el("b",n.slice(0,3)),el("span",money(sum(all.filter(x=>x.date.startsWith(k))))));b.onclick=()=>{$("month").value=k;render()};grid.append(b)});
+  const cal=el("div",null,"days"),[yy,mm]=sel.split("-").map(Number);
+  ["Su","Mo","Tu","We","Th","Fr","Sa"].forEach(w=>cal.append(el("b",w)));
+  for(let i=new Date(yy,mm-1,1).getDay();i>0;i--)cal.append(el("span"));
+  for(let d=1;d<=new Date(yy,mm,0).getDate();d++){const k=sel+"-"+String(d).padStart(2,"0"),t=sum(items.filter(x=>x.date===k)),c=el("div",String(d),t?"spent":"");
+    if(t)c.append(el("small","\u20b1"+Math.round(t).toLocaleString()));cal.append(c)}
+  $("year").replaceChildren(grid,el("h2",names[mm-1]+" "+yy),cal,block(y,"Whole year by category",all));
 }
+const icons={Food:"🍔",Transport:"🚌",Home:"🏠",Bills:"🧾",Shopping:"🛍️",Health:"💊",Fun:"🎉",Other:"📦"};
+const tag=c=>(icons[c]||"📦")+" "+c;
 function render(){
   yearly();
   const rows=items.filter(x=>x.date.startsWith($("month").value)).sort((a,b)=>b.date.localeCompare(a.date));
@@ -103,10 +127,10 @@ function render(){
   $("total").textContent=money(total);
   $("cats").replaceChildren(...Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([c,v])=>{
     const w=el("div",null,"bar"),r=el("div",null,"row"),t=el("div",null,"track"),i=el("i");
-    r.append(el("span",c),el("span",money(v)));i.style.width=v/total*100+"%";t.append(i);w.append(r,t);return w}));
+    r.append(el("span",tag(c)),el("span",money(v)));i.style.width=v/total*100+"%";t.append(i);w.append(r,t);return w}));
   $("list").replaceChildren(...rows.map(x=>{
     const li=el("li"),m=el("div"),b=el("button","Delete");
-    m.append(el("div",x.note||x.cat),el("small",x.cat+", "+x.date));
+    m.append(el("div",x.note||x.cat),el("small",tag(x.cat)+", "+x.date));
     b.onclick=async()=>{if(b.textContent==="Delete"){b.textContent="Confirm";return}
       try{await store.remove(x.id)}catch(e){$("status").textContent="Couldn’t delete. Try again."}};
     li.append(m,el("strong",money(x.amt)),b);return li}));
@@ -198,29 +222,4 @@ const titles={Everyday:"Everyday basics",Dessert:"Desserts",Chicken:"Chicken",Po
 function choose(s,n){$("sec").value=s;section();$("kind").value=n;plan();steps();
   $("card").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.n===n));
   $("picked").textContent="Your order: "+n+". "+people(n)+"."}
-const serves={"Everyday":"2 people, 4 to 5 days","Leche flan":"6 to 8","Fruit salad":"6 to 8","Mango float":"8 to 10","Biko":"8 to 10","Chicken adobo":"4 to 6","Chicken tinola":"4 to 6","Fried chicken":"4 to 6","Sinigang na baboy":"5 to 7","Pork adobo":"5 to 7","Pork nilaga":"5 to 7","Beef nilaga":"5 to 7","Bistek Tagalog":"5 to 7","Beef kaldereta":"6 to 8","Picnic":"5 to 6"};
-const people=n=>n==="Everyday"?"Good for "+serves[n]:"For "+$("ppl").selectedOptions[0].text;
-const base={"Leche flan":7,"Fruit salad":7,"Mango float":9,"Biko":9,"Chicken adobo":5,"Chicken tinola":5,"Fried chicken":5,"Sinigang na baboy":6,"Pork adobo":6,"Pork nilaga":6,"Beef nilaga":6,"Bistek Tagalog":6,"Beef kaldereta":7,"Picnic":6};
-function scaled(n){const set=sets[n];if(!set)return;const f=+$("ppl").value/base[n];
-  return set.map(([name,price,q])=>{if(name.endsWith(", 1 kg")){const kg=Math.ceil(q*f*4)/4;return[name.replace(", 1 kg","")+" ("+kg+" kg)",price*kg,1]}
-    return[name,price,Math.max(1,Math.ceil(q*f))]})}
-const peso=n=>"\u20b1"+(Math.round(n/10)*10).toLocaleString();
-const range=set=>{const c=set.reduce((t,g)=>t+g[1]*g[2],0);return peso(c*.85)+" to "+peso(c*1.15)};
-function drawMenu(){$("card").replaceChildren(el("h2","Menu"),...Object.entries(menu).flatMap(([s,l])=>[el("h3",titles[s]),...l.map(n=>{
-  const b=el("button"),set=scaled(n);b.type="button";b.dataset.n=n;
-  b.append(el("span",n),el("i"),el("span",set?range(set):"Your budget"),el("small",people(n)));
-  b.onclick=()=>{choose(s,n);$("picked").scrollIntoView()};return b})]))}
-drawMenu();choose("Everyday","Everyday");
-$("ppl").onchange=()=>{const s=$("sec").value,n=$("kind").value;drawMenu();choose(s,n)};
-$("month").onchange=render;
-$("f").onsubmit=async e=>{e.preventDefault();
-  const x={amt:Math.round($("amt").value*100)/100,cat:$("cat").value,note:$("note").value.trim(),date:$("date").value};
-  $("add").disabled=true;
-  try{await store.add("e"+Date.now().toString(36),x);$("month").value=x.date.slice(0,7);$("amt").value=$("note").value="";render();$("status").textContent="Expense added."}
-  catch(err){$("status").textContent="Couldn’t save. Try again."}
-  $("add").disabled=false};
-render();
-start().catch(local);
-</script>
-</body>
-</html>
+const serves={"Everyday":"2 people, 4 to 5 days","Leche flan":"6 to 8","Fruit salad":"6 to 8","Mango float":"8 to 10","Biko":"8 to 10","Chicken adobo":"4 to 6","Chicken tinola":"4 to 6","Fried chicken":"4 to 6","Sinigang na baboy":"5 to 7","Pork adobo":"5 to 7","Pork nilaga":"5 to 7","Beef nilaga":"5 to 7","Bistek Tagalog":"5 to 7","Beef kaldereta":"6 to 8","Picnic":"5 to
