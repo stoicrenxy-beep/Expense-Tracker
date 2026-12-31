@@ -31,6 +31,16 @@ ul{list-style:none;padding:0;margin:0}
 li button{width:auto;padding:4px 10px}
 details{padding:8px 0;border-bottom:1px solid var(--line)}
 summary{cursor:pointer;font-weight:700}
+#sec,#kind{display:none}
+#card{border:3px double var(--acc);background:var(--card);border-radius:4px;padding:8px 14px 14px;margin:12px 0;font-family:Georgia,serif}
+#card h2{text-align:center;font-size:1.8rem;margin:8px 0}
+#card h3{text-align:center;font-style:italic;color:var(--acc);margin:18px 0 6px;font-size:1.15rem}
+#card button{display:flex;align-items:baseline;gap:6px;border:0;background:none;padding:8px 4px;text-align:left}
+#card button i{flex:1;border-bottom:2px dotted var(--line);min-width:16px}
+#card button[aria-pressed="true"]{font-weight:700;color:var(--acc)}
+#picked{font-weight:700}
+#card button{flex-wrap:wrap}
+#card button small{flex-basis:100%;font-weight:400}
 </style>
 </head>
 <body>
@@ -47,7 +57,12 @@ summary{cursor:pointer;font-weight:700}
 </form>
 <p id="status" role="status">Loading your expenses…</p>
 <h2>Grocery list suggestion</h2>
-<select id="kind" aria-label="List type"><option>Everyday</option><option>Dessert: leche flan and fruit salad</option><option>Sinigang na baboy</option><option>Chicken adobo</option><option>Chicken tinola</option><option>Picnic</option></select>
+<label for="ppl">How many people?</label>
+<select id="ppl"><option value="2">1 to 2 people</option><option value="4">3 to 4 people</option><option value="6">5 to 6 people</option><option value="10">8 to 10 people</option></select>
+<div id="card"></div>
+<p id="picked"></p>
+<select id="sec" aria-label="Section"><option>Everyday</option><option>Dessert</option><option>Chicken</option><option>Pork</option><option>Beef</option><option>Picnic</option></select>
+<select id="kind" aria-label="Dish"></select>
 <label for="bud">Budget (₱)</label><input id="bud" type="number" min="0" max="100000" inputmode="numeric" value="1000">
 <ul id="shop"></ul><p id="sum" role="status"></p>
 <small>* Seen on Nesabel’s website. The rest are my estimates for Nesabel or Puregold. Prices and pack sizes vary by branch, so check the shelf.</small>
@@ -122,7 +137,7 @@ const sets={
 "Picnic":[["Sliced bread, 1 loaf",65,2],["Sandwich spread",90,1],["Hotdog, 1 pack",180,1],["Chicken, 1 kg",195,1],["Juice powder, 1 pack",25,3],["Drinking water, 6 L",70,1],["Chips, 1 bag",20,4],["Banana, 1 kg",90,1],["Paper plates and cups",60,1]]};
 function row(q,g){const li=el("li");li.append(el("div",q+" \u00d7 "+g[0]),el("strong",money(q*g[1])));return li}
 function plan(){
-  const set=sets[$("kind").value];
+  const set=scaled($("kind").value);
   if(set){const cost=set.reduce((s,g)=>s+g[1]*g[2],0),diff=(+$("bud").value||0)-cost;
     $("shop").replaceChildren(...set.map(g=>row(g[2],g)));
     $("sum").textContent="Estimated total "+money(cost)+(diff<0?", which is "+money(-diff)+" over your budget.":", with "+money(diff)+" left over.");return}
@@ -133,7 +148,7 @@ function plan(){
   $("sum").textContent="Estimated total "+money(bud-left)+", with "+money(Math.max(left,0))+" left over.";
 }
 const how={
-"Dessert: leche flan and fruit salad":["Melt half the sugar over low heat until golden, then pour into a mold.","Gently mix 12 yolks, 1 can condensed and 1 can evaporated milk. Strain into the mold and cover.","Steam on low for 35 to 45 minutes, until set. Cool, then chill.","For the salad, drain the fruit well, mix with cream and 1 can condensed milk, then chill."],
+"Dessert: leche flan and fruit salad":["Melt half the sugar over low heat until golden, then pour into a mold.","Gently mix egg yolks, condensed and evaporated milk, using the amounts in your list. Strain into the mold and cover.","Steam on low for 35 to 45 minutes, until set. Cool, then chill.","For the salad, drain the fruit well, mix with cream and 1 can condensed milk, then chill."],
 "Sinigang na baboy":["Boil pork with onion and tomato, skimming the foam.","Simmer 1 to 1.5 hours until tender.","Add gabi and labanos and cook 10 minutes.","Add sinigang mix a little at a time, tasting as you go.","Add sitaw, then kangkong last for 1 to 2 minutes."],
 "Chicken adobo":["Marinate chicken in soy sauce and garlic for 30 minutes.","Brown the chicken in oil.","Add marinade, vinegar, bay leaf, peppercorn and 1 cup water. Let it boil before stirring.","Cover and simmer 30 to 40 minutes, until cooked through.","Uncover to thicken the sauce."],
 "Chicken tinola":["Sauté ginger, onion and garlic.","Add chicken and fish sauce and cook 5 minutes.","Add water and simmer 30 minutes, until cooked through.","Add sayote and cook until tender.","Turn off the heat and stir in malunggay."],
@@ -153,7 +168,50 @@ const fixes=[
 [/spoil|panis|smell/i,"If food smells off or may be spoiled, throw it away. Don’t try to fix it."]];
 $("ask").onsubmit=e=>{e.preventDefault();const q=$("q").value,f=fixes.filter(x=>x[0].test(q));
   $("chat").append(el("p","You: "+q),el("p",f.length?f.map(x=>x[1]).join(" "):"I only know common problems: salty, sour, sweet, bland, burnt, tough, raw, runny, watery, oily or spoiled. Try one of those words."));$("q").value=""};
-$("bud").oninput=plan;$("kind").onchange=()=>{plan();steps()};plan();steps();
+const rice=["Rice, 1 kg",52,2],on=["Onion and garlic",30,1],oil=["Cooking oil, 500 ml",60,1];
+Object.assign(sets,{
+"Leche flan":[["Egg, 1 pc",8.5,12],["Condensed milk, 1 can",45,1],["Evaporated milk, 1 can",40,1],["Sugar, 1/2 kg",45,1]],
+"Fruit salad":[["Fruit cocktail, 1 big can",110,1],["All-purpose cream, 1 pack",75,2],["Condensed milk, 1 can",45,1]],
+"Mango float":[["Ripe mango, 1 kg",150,1],["Graham crackers, 1 pack",60,1],["All-purpose cream, 1 pack",75,2],["Condensed milk, 1 can",45,1]],
+"Biko":[["Glutinous rice, 1 kg",70,1],["Coconut milk, 400 ml",75,2],["Brown sugar, 1/2 kg",45,1]],
+"Fried chicken":[["Chicken, 1 kg",195,1],["Breading mix, 1 pack",25,2],oil,rice],
+"Pork adobo":[["Pork, 1 kg",340,1],["Soy sauce",25,1],["Vinegar",20,1],on,oil,rice],
+"Pork nilaga":[["Pork, 1 kg",340,1],["Potato",50,1],["Cabbage",50,1],["Pechay",25,1],on,rice],
+"Beef nilaga":[["Beef, 1 kg",450,1],["Potato",50,1],["Cabbage",50,1],["Corn",30,2],on,rice],
+"Bistek Tagalog":[["Beef, 1 kg",450,1],["Soy sauce",25,1],["Calamansi",30,1],on,oil,rice],
+"Beef kaldereta":[["Beef, 1 kg",450,1],["Tomato sauce",35,2],["Liver spread",35,1],["Potato and carrot",70,1],["Bell pepper",30,1],on,oil,rice]});
+Object.assign(how,{
+"Leche flan":how["Dessert: leche flan and fruit salad"].slice(0,3),
+"Fruit salad":["Drain the fruit well.","Mix with cream and condensed milk.","Chill at least 2 hours."],
+"Mango float":["Mix cream and condensed milk.","Layer grahams, cream and mango slices. Repeat.","Chill overnight."],
+"Biko":["Cook the glutinous rice with a little less water than usual.","Simmer coconut milk and brown sugar until thick.","Stir in the rice until sticky, then press into a pan."],
+"Fried chicken":["Coat the chicken in breading.","Fry in batches over medium heat, turning, until golden and cooked through.","Drain on a rack or paper."],
+"Pork adobo":["Brown the pork with garlic and onion.","Add soy sauce, vinegar and water. Boil before stirring.","Cover and simmer about 1 hour until tender."],
+"Pork nilaga":["Boil pork with onion, skimming the foam.","Simmer about 1 hour until tender.","Add potato, then cabbage and pechay near the end."],
+"Beef nilaga":["Boil beef with onion, skimming the foam.","Simmer 2 to 3 hours until tender.","Add corn and potato, then cabbage near the end."],
+"Bistek Tagalog":["Marinate thin beef slices in soy sauce and calamansi.","Sear the beef, then set aside. Cook onion rings.","Add marinade, water and beef. Simmer until tender."],
+"Beef kaldereta":["Sauté garlic and onion, then brown the beef.","Add tomato sauce and water and simmer 2 to 3 hours.","Add potato, carrot, liver spread and bell pepper and cook until tender."]});
+const menu={Everyday:["Everyday"],Dessert:["Leche flan","Fruit salad","Mango float","Biko"],Chicken:["Chicken adobo","Chicken tinola","Fried chicken"],Pork:["Sinigang na baboy","Pork adobo","Pork nilaga"],Beef:["Beef nilaga","Bistek Tagalog","Beef kaldereta"],Picnic:["Picnic"]};
+function section(){const l=menu[$("sec").value];$("kind").replaceChildren(...l.map(n=>el("option",n)));$("kind").hidden=l.length<2;plan();steps()}
+$("bud").oninput=plan;$("kind").onchange=()=>{plan();steps()};$("sec").onchange=section;section();
+const titles={Everyday:"Everyday basics",Dessert:"Desserts",Chicken:"Chicken",Pork:"Pork",Beef:"Beef",Picnic:"Picnic"};
+function choose(s,n){$("sec").value=s;section();$("kind").value=n;plan();steps();
+  $("card").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.n===n));
+  $("picked").textContent="Your order: "+n+". "+people(n)+"."}
+const serves={"Everyday":"2 people, 4 to 5 days","Leche flan":"6 to 8","Fruit salad":"6 to 8","Mango float":"8 to 10","Biko":"8 to 10","Chicken adobo":"4 to 6","Chicken tinola":"4 to 6","Fried chicken":"4 to 6","Sinigang na baboy":"5 to 7","Pork adobo":"5 to 7","Pork nilaga":"5 to 7","Beef nilaga":"5 to 7","Bistek Tagalog":"5 to 7","Beef kaldereta":"6 to 8","Picnic":"5 to 6"};
+const people=n=>n==="Everyday"?"Good for "+serves[n]:"For "+$("ppl").selectedOptions[0].text;
+const base={"Leche flan":7,"Fruit salad":7,"Mango float":9,"Biko":9,"Chicken adobo":5,"Chicken tinola":5,"Fried chicken":5,"Sinigang na baboy":6,"Pork adobo":6,"Pork nilaga":6,"Beef nilaga":6,"Bistek Tagalog":6,"Beef kaldereta":7,"Picnic":6};
+function scaled(n){const set=sets[n];if(!set)return;const f=+$("ppl").value/base[n];
+  return set.map(([name,price,q])=>{if(name.endsWith(", 1 kg")){const kg=Math.ceil(q*f*4)/4;return[name.replace(", 1 kg","")+" ("+kg+" kg)",price*kg,1]}
+    return[name,price,Math.max(1,Math.ceil(q*f))]})}
+const peso=n=>"\u20b1"+(Math.round(n/10)*10).toLocaleString();
+const range=set=>{const c=set.reduce((t,g)=>t+g[1]*g[2],0);return peso(c*.85)+" to "+peso(c*1.15)};
+function drawMenu(){$("card").replaceChildren(el("h2","Menu"),...Object.entries(menu).flatMap(([s,l])=>[el("h3",titles[s]),...l.map(n=>{
+  const b=el("button"),set=scaled(n);b.type="button";b.dataset.n=n;
+  b.append(el("span",n),el("i"),el("span",set?range(set):"Your budget"),el("small",people(n)));
+  b.onclick=()=>{choose(s,n);$("picked").scrollIntoView()};return b})]))}
+drawMenu();choose("Everyday","Everyday");
+$("ppl").onchange=()=>{const s=$("sec").value,n=$("kind").value;drawMenu();choose(s,n)};
 $("month").onchange=render;
 $("f").onsubmit=async e=>{e.preventDefault();
   const x={amt:Math.round($("amt").value*100)/100,cat:$("cat").value,note:$("note").value.trim(),date:$("date").value};
