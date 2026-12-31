@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Expense Tracker</title>
+<meta name="claude:search" content="A personal expense tracker. Add what you spent with a category and date, see the monthly total and spending by category, and delete mistakes. A simple budget and spending log.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+:root{box-sizing:border-box;--bg:#eef3f1;--card:#fff;--ink:#142b27;--mute:#56706a;--line:#cbdad5;--acc:#0f6b58;--on:#fff;color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1d1a;--card:#172925;--ink:#e6f1ed;--mute:#9bb5ae;--line:#2d453f;--acc:#62cdb0;--on:#08201a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1d1a;--card:#172925;--ink:#e6f1ed;--mute:#9bb5ae;--line:#2d453f;--acc:#62cdb0;--on:#08201a;color-scheme:dark}
+*,*:before,*:after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 "Atkinson Hyperlegible",system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:20px 16px}
+h1{font-size:1rem;margin:0;color:var(--mute)}
+h2{font-size:1rem;margin:24px 0 8px}
+#total{font-size:2.8rem;font-weight:700;margin:2px 0 10px;overflow-wrap:anywhere}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;min-width:0;width:100%}
+form{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
+.wide{grid-column:1/-1}
+#add{background:var(--acc);color:var(--on);border:0;font-weight:700}
+.bar{margin-bottom:10px}
+.row{display:flex;justify-content:space-between;gap:10px}
+.track{height:8px;background:var(--line);border-radius:4px}
+.track i{display:block;height:8px;background:var(--acc);border-radius:4px}
+li{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+li div{flex:1;min-width:0;overflow-wrap:anywhere}
+small,#status{color:var(--mute);font-size:.85rem}
+ul{list-style:none;padding:0;margin:0}
+li button{width:auto;padding:4px 10px}
+details{padding:8px 0;border-bottom:1px solid var(--line)}
+summary{cursor:pointer;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+<h1>Spent this month</h1>
+<div id="total">₱0.00</div>
+<input type="month" id="month" aria-label="Month to show">
+<form id="f">
+<input id="amt" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="Amount" aria-label="Amount" required>
+<select id="cat" aria-label="Category"><option>Food</option><option>Transport</option><option>Home</option><option>Bills</option><option>Shopping</option><option>Health</option><option>Fun</option><option>Other</option></select>
+<input id="note" class="wide" placeholder="Note (optional)" aria-label="Note" maxlength="80">
+<input id="date" class="wide" type="date" aria-label="Date" required>
+<button id="add" class="wide" disabled>Add expense</button>
+</form>
+<p id="status" role="status">Loading your expenses…</p>
+<h2>Grocery list suggestion</h2>
+<select id="kind" aria-label="List type"><option>Everyday</option><option>Dessert: leche flan and fruit salad</option><option>Sinigang na baboy</option><option>Chicken adobo</option><option>Chicken tinola</option><option>Picnic</option></select>
+<label for="bud">Budget (₱)</label><input id="bud" type="number" min="0" max="100000" inputmode="numeric" value="1000">
+<ul id="shop"></ul><p id="sum" role="status"></p>
+<small>* Seen on Nesabel’s website. The rest are my estimates for Nesabel or Puregold. Prices and pack sizes vary by branch, so check the shelf.</small>
+<h2>Procedure</h2>
+<div id="steps"></div>
+<h2>Cooking help</h2>
+<div id="chat" aria-live="polite"></div>
+<form id="ask"><input id="q" class="wide" placeholder="Example: too salty, burnt, tough meat" aria-label="What went wrong?" required><button class="wide">Get a fix</button></form>
+<h2 id="yh">Year breakdown</h2>
+<div id="year"></div>
+<h2>By category</h2><div id="cats"></div>
+<h2>Expenses</h2><ul id="list"></ul>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const d=new Date(),today=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+$("date").value=today;$("month").value=today.slice(0,7);
+let items=[],store;
+const money=n=>"₱"+n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
+function yearly(){
+  const y=$("month").value.slice(0,4)||today.slice(0,4),all=items.filter(x=>x.date.startsWith(y));
+  const sum=a=>a.reduce((s,x)=>s+x.amt,0);
+  $("yh").textContent=y+" total: "+money(sum(all));
+  const open=[...$("year").querySelectorAll("details[open]")].map(e=>e.dataset.m);
+  const block=(key,name,rows)=>{const d=el("details"),s=el("summary",name+": "+money(sum(rows))),by={};d.dataset.m=key;d.open=open.includes(key);d.append(s);
+    rows.forEach(x=>by[x.cat]=(by[x.cat]||0)+x.amt);
+    Object.entries(by).sort((a,b)=>b[1]-a[1]).forEach(([c,v])=>{const r=el("div",null,"row");r.append(el("span",c),el("span",money(v)));d.append(r)});
+    if(!rows.length)d.append(el("small","No expenses."));return d};
+  const names=["January","February","March","April","May","June","July","August","September","October","November","December"];
+  $("year").replaceChildren(...names.map((n,i)=>{const k=y+"-"+String(i+1).padStart(2,"0");return block(k,n,all.filter(x=>x.date.startsWith(k)))}),block(y,"Whole year by category",all));
+}
+function render(){
+  yearly();
+  const rows=items.filter(x=>x.date.startsWith($("month").value)).sort((a,b)=>b.date.localeCompare(a.date));
+  const total=rows.reduce((s,x)=>s+x.amt,0),by={};
+  rows.forEach(x=>by[x.cat]=(by[x.cat]||0)+x.amt);
+  $("total").textContent=money(total);
+  $("cats").replaceChildren(...Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([c,v])=>{
+    const w=el("div",null,"bar"),r=el("div",null,"row"),t=el("div",null,"track"),i=el("i");
+    r.append(el("span",c),el("span",money(v)));i.style.width=v/total*100+"%";t.append(i);w.append(r,t);return w}));
+  $("list").replaceChildren(...rows.map(x=>{
+    const li=el("li"),m=el("div"),b=el("button","Delete");
+    m.append(el("div",x.note||x.cat),el("small",x.cat+", "+x.date));
+    b.onclick=async()=>{if(b.textContent==="Delete"){b.textContent="Confirm";return}
+      try{await store.remove(x.id)}catch(e){$("status").textContent="Couldn’t delete. Try again."}};
+    li.append(m,el("strong",money(x.amt)),b);return li}));
+  if(!rows.length)$("list").append(el("li","No expenses this month. Add your first one above."));
+}
+function local(){
+  try{items=JSON.parse(localStorage.getItem("expenses"))||[]}catch(e){}
+  const save=next=>{localStorage.setItem("expenses",JSON.stringify(next));items=next;render()};
+  store={add:async(id,x)=>save([...items,{id,...x}]),remove:async id=>save(items.filter(x=>x.id!==id))};
+  ready("Saved in this browser only.");
+}
+function ready(msg){$("status").textContent=msg;$("add").disabled=false;render()}
+async function start(){
+  const c=window.claude;
+  const db=c&&await c.use("db"),user=c&&await c.use("user"),uid=user&&await user.id();
+  if(!db||!uid)return local();
+  const base="data/users/"+uid;
+  store={add:(id,x)=>db.doc(base+"/"+id).set(x),remove:id=>db.doc(base+"/"+id).delete()};
+  db.collection(base).onSnapshot(s=>{items=s.docs.map(q=>({id:q.id,...q.data()}));ready("Saved to your account.")},
+    ()=>{$("status").textContent="Couldn’t load your expenses. Reopen the page to try again."});
+}
+const goods=[["Rice, 1 kg",52,5],["Egg, 1 pc",8.5,12],["Chicken, 1/2 kg",98,2],["Sardines, 1 can",25,3],["Onion, garlic, tomato pack",40,1],["Monggo, 1/4 kg",35,1],["Cooking oil, 500 ml",60,1],["Argentina corned beef, 1 can*",29.1,3],["Lucky Me Pancit Canton*",14.65,4],["Soy sauce and vinegar",30,1],["Salt",10,1],["Kopiko 3-in-1*",7.5,6]];
+const sets={
+"Dessert: leche flan and fruit salad":[["Egg, 1 pc",8.5,12],["Condensed milk, 1 can",45,2],["Evaporated milk, 1 can",40,1],["Sugar, 1/2 kg",45,1],["Fruit cocktail, 1 big can",110,1],["All-purpose cream, 1 pack",75,2]],
+"Sinigang na baboy":[["Pork, 1 kg",340,1],["Sinigang mix, 1 pack",22,2],["Kangkong, 1 bundle",20,2],["Labanos",30,1],["Sitaw, 1 bundle",25,1],["Gabi",35,1],["Tomato and onion",40,1],["Rice, 1 kg",52,2]],
+"Chicken adobo":[["Chicken, 1 kg",195,1],["Soy sauce",25,1],["Vinegar",20,1],["Garlic",25,1],["Bay leaf and peppercorn",15,1],["Cooking oil, 500 ml",60,1],["Rice, 1 kg",52,2]],
+"Chicken tinola":[["Chicken, 1 kg",195,1],["Sayote",30,1],["Malunggay",15,1],["Ginger",20,1],["Onion and garlic",30,1],["Fish sauce",20,1],["Rice, 1 kg",52,2]],
+"Picnic":[["Sliced bread, 1 loaf",65,2],["Sandwich spread",90,1],["Hotdog, 1 pack",180,1],["Chicken, 1 kg",195,1],["Juice powder, 1 pack",25,3],["Drinking water, 6 L",70,1],["Chips, 1 bag",20,4],["Banana, 1 kg",90,1],["Paper plates and cups",60,1]]};
+function row(q,g){const li=el("li");li.append(el("div",q+" \u00d7 "+g[0]),el("strong",money(q*g[1])));return li}
+function plan(){
+  const set=sets[$("kind").value];
+  if(set){const cost=set.reduce((s,g)=>s+g[1]*g[2],0),diff=(+$("bud").value||0)-cost;
+    $("shop").replaceChildren(...set.map(g=>row(g[2],g)));
+    $("sum").textContent="Estimated total "+money(cost)+(diff<0?", which is "+money(-diff)+" over your budget.":", with "+money(diff)+" left over.");return}
+  const bud=Math.min(+$("bud").value||0,100000),qty=goods.map(()=>0);let left=bud;
+  for(;;){let best=-1;goods.forEach((g,i)=>{if(g[1]<=left+.001&&(best<0||qty[i]/g[2]<qty[best]/goods[best][2]))best=i});
+    if(best<0)break;qty[best]++;left-=goods[best][1]}
+  $("shop").replaceChildren(...goods.flatMap((g,i)=>{if(!qty[i])return[];const li=el("li");li.append(el("div",qty[i]+" × "+g[0]),el("strong",money(qty[i]*g[1])));return[li]}));
+  $("sum").textContent="Estimated total "+money(bud-left)+", with "+money(Math.max(left,0))+" left over.";
+}
+const how={
+"Dessert: leche flan and fruit salad":["Melt half the sugar over low heat until golden, then pour into a mold.","Gently mix 12 yolks, 1 can condensed and 1 can evaporated milk. Strain into the mold and cover.","Steam on low for 35 to 45 minutes, until set. Cool, then chill.","For the salad, drain the fruit well, mix with cream and 1 can condensed milk, then chill."],
+"Sinigang na baboy":["Boil pork with onion and tomato, skimming the foam.","Simmer 1 to 1.5 hours until tender.","Add gabi and labanos and cook 10 minutes.","Add sinigang mix a little at a time, tasting as you go.","Add sitaw, then kangkong last for 1 to 2 minutes."],
+"Chicken adobo":["Marinate chicken in soy sauce and garlic for 30 minutes.","Brown the chicken in oil.","Add marinade, vinegar, bay leaf, peppercorn and 1 cup water. Let it boil before stirring.","Cover and simmer 30 to 40 minutes, until cooked through.","Uncover to thicken the sauce."],
+"Chicken tinola":["Sauté ginger, onion and garlic.","Add chicken and fish sauce and cook 5 minutes.","Add water and simmer 30 minutes, until cooked through.","Add sayote and cook until tender.","Turn off the heat and stir in malunggay."],
+"Picnic":["Cook chicken and hotdogs thoroughly on the day.","Make sandwiches and pack them covered.","Keep meat and sandwich spread cold with ice.","Don’t leave food out over 2 hours, or 1 hour in very hot weather."]};
+function steps(){const s=how[$("kind").value]||["Choose a dish or picnic from the list menu to see the steps."];$("steps").replaceChildren(...s.map((t,i)=>el("p",s.length>1?(i+1)+". "+t:t)))}
+const fixes=[
+[/salt|alat/i,"Too salty: add water or more unsalted vegetables, a little at a time. For salad or flan there’s no need for salt."],
+[/sour|asim/i,"Too sour: add water or broth and a pinch of sugar."],
+[/sweet|tamis/i,"Too sweet: add more fruit or cream, or a squeeze of calamansi."],
+[/bland|tabang/i,"Bland: add fish sauce, soy sauce or sinigang mix in small amounts, tasting each time."],
+[/burn|sunog/i,"Burnt: move the unburnt food to a clean pot without scraping the bottom. Burnt caramel should be remade."],
+[/tough|hard|tigas/i,"Tough meat: add some water, cover and simmer on low for 20 to 30 minutes more."],
+[/raw|pink|hilaw/i,"Undercooked: keep cooking. Chicken should reach 74°C at the thickest part."],
+[/flan|set|runny|liquid/i,"Runny flan: cover and steam 10 more minutes, then chill for a few hours."],
+[/watery|sabaw|thin/i,"Watery: simmer uncovered until it reduces."],
+[/oil|mantika|greasy/i,"Too oily: spoon off the top layer, or chill and lift off the fat."],
+[/spoil|panis|smell/i,"If food smells off or may be spoiled, throw it away. Don’t try to fix it."]];
+$("ask").onsubmit=e=>{e.preventDefault();const q=$("q").value,f=fixes.filter(x=>x[0].test(q));
+  $("chat").append(el("p","You: "+q),el("p",f.length?f.map(x=>x[1]).join(" "):"I only know common problems: salty, sour, sweet, bland, burnt, tough, raw, runny, watery, oily or spoiled. Try one of those words."));$("q").value=""};
+$("bud").oninput=plan;$("kind").onchange=()=>{plan();steps()};plan();steps();
+$("month").onchange=render;
+$("f").onsubmit=async e=>{e.preventDefault();
+  const x={amt:Math.round($("amt").value*100)/100,cat:$("cat").value,note:$("note").value.trim(),date:$("date").value};
+  $("add").disabled=true;
+  try{await store.add("e"+Date.now().toString(36),x);$("month").value=x.date.slice(0,7);$("amt").value=$("note").value="";render();$("status").textContent="Expense added."}
+  catch(err){$("status").textContent="Couldn’t save. Try again."}
+  $("add").disabled=false};
+render();
+start().catch(local);
+</script>
+</body>
+</html>
