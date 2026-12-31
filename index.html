@@ -222,4 +222,31 @@ const titles={Everyday:"Everyday basics",Dessert:"Desserts",Chicken:"Chicken",Po
 function choose(s,n){$("sec").value=s;section();$("kind").value=n;plan();steps();
   $("card").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.n===n));
   $("picked").textContent="Your order: "+n+". "+people(n)+"."}
-const serves={"Everyday":"2 people, 4 to 5 days","Leche flan":"6 to 8","Fruit salad":"6 to 8","Mango float":"8 to 10","Biko":"8 to 10","Chicken adobo":"4 to 6","Chicken tinola":"4 to 6","Fried chicken":"4 to 6","Sinigang na baboy":"5 to 7","Pork adobo":"5 to 7","Pork nilaga":"5 to 7","Beef nilaga":"5 to 7","Bistek Tagalog":"5 to 7","Beef kaldereta":"6 to 8","Picnic":"5 to
+const serves={"Everyday":"2 people, 4 to 5 days","Leche flan":"6 to 8","Fruit salad":"6 to 8","Mango float":"8 to 10","Biko":"8 to 10","Chicken adobo":"4 to 6","Chicken tinola":"4 to 6","Fried chicken":"4 to 6","Sinigang na baboy":"5 to 7","Pork adobo":"5 to 7","Pork nilaga":"5 to 7","Beef nilaga":"5 to 7","Bistek Tagalog":"5 to 7","Beef kaldereta":"6 to 8","Picnic":"5 to 6"};
+const people=n=>n==="Everyday"?"Good for "+serves[n]:"For "+$("ppl").selectedOptions[0].text;
+const base={"Leche flan":7,"Fruit salad":7,"Mango float":9,"Biko":9,"Chicken adobo":5,"Chicken tinola":5,"Fried chicken":5,"Sinigang na baboy":6,"Pork adobo":6,"Pork nilaga":6,"Beef nilaga":6,"Bistek Tagalog":6,"Beef kaldereta":7,"Picnic":6};
+function scaled(n){const set=sets[n];if(!set)return;const f=+$("ppl").value/base[n];
+  return set.map(([name,price,q])=>{if(name.endsWith(", 1 kg")){const kg=Math.ceil(q*f*4)/4;return[name.replace(", 1 kg","")+" ("+kg+" kg)",price*kg,1]}
+    return[name,price,Math.max(1,Math.ceil(q*f))]})}
+const peso=n=>"\u20b1"+(Math.round(n/10)*10).toLocaleString();
+const range=set=>{const c=set.reduce((t,g)=>t+g[1]*g[2],0);return peso(c*.85)+" to "+peso(c*1.15)};
+function drawMenu(){$("card").replaceChildren(el("h2","Menu"),...Object.entries(menu).flatMap(([s,l])=>[el("h3",titles[s]),...l.map(n=>{
+  const b=el("button"),set=scaled(n);b.type="button";b.dataset.n=n;
+  b.append(el("span",n),el("i"),el("span",set?range(set):"Your budget"),el("small",people(n)));
+  b.onclick=()=>{choose(s,n);$("picked").scrollIntoView()};return b})]))}
+drawMenu();choose("Everyday","Everyday");
+$("ppl").onchange=()=>{const s=$("sec").value,n=$("kind").value;drawMenu();choose(s,n)};
+$("month").onchange=render;
+$("f").onsubmit=async e=>{e.preventDefault();
+  const x={amt:Math.round($("amt").value*100)/100,cat:$("cat").value,note:$("note").value.trim(),date:$("date").value};
+  $("add").disabled=true;
+  try{await store.add("e"+Date.now().toString(36),x);$("month").value=x.date.slice(0,7);$("amt").value=$("note").value="";render();$("status").textContent="Expense added."}
+  catch(err){$("status").textContent="Couldn’t save. Try again."}
+  $("add").disabled=false};
+function page(){document.querySelector("main").classList.toggle("menu",location.hash==="#menu");scrollTo(0,0)}
+window.addEventListener("hashchange",page);page();
+render();
+start().catch(local);
+</script>
+</body>
+</html>
