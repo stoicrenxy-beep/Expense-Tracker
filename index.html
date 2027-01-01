@@ -74,7 +74,7 @@ main.menu>:not(#food),main:not(.menu)>#food{display:none}
 <select id="ppl"><option value="2">1 to 2 people</option><option value="4">3 to 4 people</option><option value="6">5 to 6 people</option><option value="10">8 to 10 people</option></select>
 <div id="card"></div>
 <p id="picked"></p>
-<select id="sec" aria-label="Section"><option>Everyday</option><option>Dessert</option><option>Chicken</option><option>Pork</option><option>Beef</option><option>Picnic</option></select>
+<select id="sec" aria-label="Section"><option>Everyday</option><option>Dessert</option><option>Chicken</option><option>Pork</option><option>Beef</option><option>Seafood</option><option>Vegetables</option><option>Picnic</option></select>
 <select id="kind" aria-label="Dish"></select>
 <label for="bud">Budget (₱)</label><input id="bud" type="number" min="0" max="100000" inputmode="numeric" value="1000">
 <ul id="shop"></ul><p id="sum" role="status"></p>
@@ -97,6 +97,7 @@ $("date").value=today;$("month").value=today.slice(0,7);
 let items=[],store;
 const money=n=>"₱"+n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
+let shown="";
 function yearly(){
   const y=$("month").value.slice(0,4)||today.slice(0,4),all=items.filter(x=>x.date.startsWith(y));
   const sum=a=>a.reduce((s,x)=>s+x.amt,0);
@@ -109,13 +110,13 @@ function yearly(){
   const names=["January","February","March","April","May","June","July","August","September","October","November","December"];
   const sel=$("month").value||today.slice(0,7),grid=el("div",null,"months");
   names.forEach((n,i)=>{const k=y+"-"+String(i+1).padStart(2,"0"),b=el("button");b.type="button";b.setAttribute("aria-pressed",k===sel);
-    b.append(el("b",n.slice(0,3)),el("span",money(sum(all.filter(x=>x.date.startsWith(k))))));b.onclick=()=>{$("month").value=k;render()};grid.append(b)});
+    b.append(el("b",n.slice(0,3)),el("span",money(sum(all.filter(x=>x.date.startsWith(k))))));b.onclick=()=>{shown=shown===k?"":k;$("month").value=k;render()};grid.append(b)});
   const cal=el("div",null,"days"),[yy,mm]=sel.split("-").map(Number);
   ["Su","Mo","Tu","We","Th","Fr","Sa"].forEach(w=>cal.append(el("b",w)));
   for(let i=new Date(yy,mm-1,1).getDay();i>0;i--)cal.append(el("span"));
   for(let d=1;d<=new Date(yy,mm,0).getDate();d++){const k=sel+"-"+String(d).padStart(2,"0"),t=sum(items.filter(x=>x.date===k)),c=el("div",String(d),t?"spent":"");
     if(t)c.append(el("small","\u20b1"+Math.round(t).toLocaleString()));cal.append(c)}
-  $("year").replaceChildren(grid,el("h2",names[mm-1]+" "+yy),cal,block(y,"Whole year by category",all));
+  $("year").replaceChildren(grid,...(shown===sel?[el("h2",names[mm-1]+" "+yy),cal]:[]),block(y,"Whole year by category",all));
 }
 const icons={Food:"🍔",Transport:"🚌",Home:"🏠",Bills:"🧾",Shopping:"🛍️",Health:"💊",Fun:"🎉",Other:"📦"};
 const tag=c=>(icons[c]||"📦")+" "+c;
@@ -230,6 +231,23 @@ function scaled(n){const set=sets[n];if(!set)return;const f=+$("ppl").value/base
     return[name,price,Math.max(1,Math.ceil(q*f))]})}
 const peso=n=>"\u20b1"+(Math.round(n/10)*10).toLocaleString();
 const range=set=>{const c=set.reduce((t,g)=>t+g[1]*g[2],0);return peso(c*.85)+" to "+peso(c*1.15)};
+Object.assign(sets,{
+"Sinigang na hipon":[["Shrimp, 1 kg",420,1],["Sinigang mix, 1 pack",22,2],["Kangkong, 1 bundle",20,2],["Labanos",30,1],["Tomato and onion",40,1],rice],
+"Fried bangus":[["Bangus, 1 kg",220,1],["Garlic",25,1],["Vinegar",20,1],oil,rice],
+"Ginataang tilapia":[["Tilapia, 1 kg",160,1],["Coconut milk, 400 ml",75,2],["Pechay",25,1],["Ginger",20,1],on,rice],
+"Pinakbet":[["Mixed pinakbet vegetables, 1 kg",120,1],["Bagoong",40,1],on,rice],
+"Chopsuey":[["Mixed chopsuey vegetables, 1 kg",140,1],["Oyster sauce",25,1],on,oil,rice],
+"Ginisang monggo":[["Monggo, 1/4 kg",35,2],["Malunggay",15,1],["Tomato and onion",40,1],["Garlic",25,1],oil,rice]});
+Object.assign(how,{
+"Sinigang na hipon":["Boil water with onion and tomato.","Add labanos and sinigang mix, tasting as you go.","Add shrimp and cook 3 to 4 minutes, until pink.","Add kangkong and turn off the heat."],
+"Fried bangus":["Marinate cleaned bangus in vinegar, garlic and salt for 30 minutes.","Pat dry well.","Fry over medium heat until golden and cooked through."],
+"Ginataang tilapia":["Simmer coconut milk with ginger, onion and garlic.","Add tilapia and cook about 15 minutes.","Add pechay and cook 2 minutes."],
+"Pinakbet":["Sauté garlic and onion, then add bagoong.","Add the harder vegetables and a little water, then cover.","Add the softer vegetables and cook until tender."],
+"Chopsuey":["Sauté garlic and onion.","Add the harder vegetables first, then the softer ones.","Add oyster sauce and a splash of water. Keep the vegetables crisp."],
+"Ginisang monggo":["Boil monggo until soft.","Sauté garlic, onion and tomato, then add the monggo.","Simmer, season, and stir in malunggay at the end."]});
+Object.assign(base,{"Sinigang na hipon":5,"Fried bangus":4,"Ginataang tilapia":5,"Pinakbet":5,"Chopsuey":5,"Ginisang monggo":5});
+Object.assign(menu,{Seafood:["Sinigang na hipon","Fried bangus","Ginataang tilapia"],Vegetables:["Pinakbet","Chopsuey","Ginisang monggo"]});
+Object.assign(titles,{Seafood:"Seafood",Vegetables:"Vegetables"});
 function drawMenu(){$("card").replaceChildren(el("h2","Menu"),...Object.entries(menu).flatMap(([s,l])=>[el("h3",titles[s]),...l.map(n=>{
   const b=el("button"),set=scaled(n);b.type="button";b.dataset.n=n;
   b.append(el("span",n),el("i"),el("span",set?range(set):"Your budget"),el("small",people(n)));
